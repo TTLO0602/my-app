@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>卡密管理</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:#0b0d12;color:#e8eaef;min-height:100vh;
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  padding:20px;max-width:760px;margin:0 auto;
+}
+h1{font-size:20px;font-weight:600;margin-bottom:4px}
+.sub{font-size:12px;color:#5f6b7a;margin-bottom:20px}
+
+/* 实时状态 */
+.live{
+  background:#0d1117;border:1px solid #1a2230;border-radius:10px;
+  padding:12px 14px;margin-bottom:18px;display:flex;gap:16px;flex-wrap:wrap;
+  font-size:11px;color:#6b7788;align-items:center;
+}
+.live .dot{width:6px;height:6px;border-radius:50%;background:#2d3748;display:inline-block;margin-right:6px}
+.live .dot.on{background:#5fd68a;box-shadow:0 0 6px #5fd68a}
+.live b{color:#c4cdd9;font-family:ui-monospace,monospace;font-weight:500}
+
+/* 统计卡 */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.stat{background:#12151c;border:1px solid #1e2430;border-radius:10px;padding:14px;text-align:center}
+.stat .n{font-size:22px;font-weight:600;font-family:ui-monospace,monospace}
+.stat .l{font-size:10px;color:#5f6b7a;margin-top:4px;letter-spacing:1px}
+.stat.green .n{color:#5fd68a}
+.stat.red .n{color:#ff7b7b}
+
+/* 生成器 */
+.gen{background:#12151c;border:1px solid #1e2430;border-radius:10px;padding:16px;margin-bottom:18px}
+.gen h2{font-size:12px;color:#7a8698;margin-bottom:12px;letter-spacing:1px;font-weight:500}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.field{flex:1;min-width:100px}
+.field label{display:block;font-size:10px;color:#5f6b7a;margin-bottom:5px}
+.field input{
+  width:100%;padding:9px 11px;border-radius:8px;border:1px solid #232a37;
+  background:#0b0d12;color:#e8eaef;font-size:13px;outline:none;font-family:inherit;
+}
+.field input:focus{border-color:#4a7dff}
+button{
+  padding:10px 18px;border-radius:8px;border:none;background:#4a7dff;color:#fff;
+  font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;
+  transition:opacity .15s,transform .08s;align-self:flex-end;
+}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5}
+button.red{background:#2a1518;color:#ff7b7b;font-weight:500}
+
+/* 新生成的卡密 */
+.newlist{background:#0d1117;border:1px solid #1a2a3a;border-radius:10px;padding:14px;margin-bottom:18px;display:none}
+.newlist h3{font-size:11px;color:#4a9eff;margin-bottom:10px;letter-spacing:1px}
+.newlist .item{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:8px 10px;background:#12151c;border-radius:6px;margin-bottom:6px;
+  font-family:ui-monospace,monospace;font-size:13px;
+}
+.newlist .item span{color:#4a9eff;letter-spacing:1px}
+.newlist .item em{font-style:normal;font-size:11px;color:#5f6b7a}
+
+/* 列表 */
+.list{background:#12151c;border:1px solid #1e2430;border-radius:10px;overflow:hidden}
+.list .head{padding:12px 14px;border-bottom:1px solid #1e2430;font-size:11px;color:#7a8698;letter-spacing:1px}
+.item{
+  padding:12px 14px;border-bottom:1px solid #161b24;
+  display:flex;align-items:center;gap:10px;font-size:13px;
+}
+.item:last-child{border-bottom:none}
+.item .c{font-family:ui-monospace,monospace;letter-spacing:1px;flex:1}
+.item .badge{
+  font-size:10px;padding:2px 7px;border-radius:4px;letter-spacing:.5px;
+}
+.badge.unused{background:#13251a;color:#5fd68a}
+.badge.used{background:#2a2418;color:#e0b45c}
+.badge.expired{background:#2a1518;color:#ff7b7b}
+.item .d{font-size:11px;color:#5f6b7a;min-width:64px;text-align:right}
+.item .del{color:#ff7b7b;cursor:pointer;opacity:.5;font-size:16px;padding:0 4px}
+.item .del:hover{opacity:1}
+.empty{padding:28px;text-align:center;color:#39424f;font-size:12px}
+</style>
+</head>
+<body>
+
+<h1>卡密管理</h1>
+<p class="sub">生成和管理卡密 · 数据存在后端 cards.json</p>
+
+<!-- 实时状态条 -->
+<div class="live" id="live">
+  <span><span class="dot" id="liveDot"></span><span id="liveTxt">连接中...</span></span>
+  <span>运行　<b id="liveUp">-</b></span>
+  <span>内存　<b id="liveMem">-</b></span>
+  <span>卡密　<b id="liveCards">-</b></span>
+</div>
+
+<!-- 统计 -->
+<div class="stats">
+  <div class="stat"><div class="n" id="sTotal">0</div><div class="l">总数</div></div>
+  <div class="stat green"><div class="n" id="sUnused">0</div><div class="l">未使用</div></div>
+  <div class="stat red"><div class="n" id="sUsed">0</div><div class="l">已使用</div></div>
+</div>
+
+<!-- 生成器 -->
+<div class="gen">
+  <h2>生成新卡密</h2>
+  <div class="row">
+    <div class="field">
+      <label>有效期（天）</label>
+      <input type="number" id="days" value="30" min="1" max="3650">
+    </div>
+    <div class="field">
+      <label>生成数量</label>
+      <input type="number" id="count" value="1" min="1" max="100">
+    </div>
+    <button id="btnGen" onclick="generate()">生成</button>
+    <button class="red" onclick="clearUsed()" style="background:#1a1f29;color:#8b96a8">清空已用</button>
+  </div>
+</div>
+
+<!-- 新生成的卡密 -->
+<div class="newlist" id="newlist">
+  <h3>新生成</h3>
+  <div id="newitems"></div>
+</div>
+
+<!-- 列表 -->
+<div class="list">
+  <div class="head">全部卡密</div>
+  <div id="cards"><div class="empty">加载中...</div></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* ===== 实时状态（SSE） ===== */
+function initStream() {
+  const es = new EventSource('/api/stream');
+  es.onopen = () => { $('liveDot').className = 'dot on'; $('liveTxt').textContent = '实时已连接'; };
+  es.onmessage = e => {
+    const d = JSON.parse(e.data);
+    $('liveUp').textContent = fmtUptime(d.uptime);
+    $('liveMem').textContent = d.heap + 'MB / ' + d.rss + 'MB';
+    $('liveCards').textContent = d.cards;
+  };
+  es.onerror = () => { $('liveDot').className = 'dot'; $('liveTxt').textContent = '断开，重连中...'; };
+}
+function fmtUptime(s) {
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h > 0 ? h + 'h' + m + 'm' : m > 0 ? m + 'm' + sec + 's' : sec + 's';
+}
+
+/* ===== 加载卡密列表 ===== */
+async function loadCards() {
+  try {
+    const res = await fetch('/api/admin/cards');
+    const data = await res.json();
+    if (!data.ok) return;
+
+    $('sTotal').textContent = data.stat.total;
+    $('sUnused').textContent = data.stat.unused;
+    $('sUsed').textContent = data.stat.used;
+
+    const list = $('cards');
+    if (!data.data.length) {
+      list.innerHTML = '<div class="empty">还没有卡密，点上面的生成</div>';
+      return;
+    }
+
+    // 新的在前
+    const arr = data.data.slice().reverse();
+    list.innerHTML = arr.map(c => {
+      let badge, cls;
+      if (c.expired) { badge = '已过期'; cls = 'expired'; }
+      else if (c.used) { badge = '已使用'; cls = 'used'; }
+      else { badge = '未使用'; cls = 'unused'; }
+
+      const date = c.used ? new Date(c.usedAt).toLocaleDateString('zh-CN') : '-';
+
+      return `<div class="item">
+        <span class="c">${c.code}</span>
+        <span class="badge ${cls}">${badge}</span>
+        <span class="d">${c.days}天</span>
+        <span class="d">${date}</span>
+        <span class="del" onclick="delCard('${c.code}')">×</span>
+      </div>`;
+    }).join('');
+
+  } catch (e) { console.error(e); }
+}
+
+/* ===== 生成 ===== */
+async function generate() {
+  const days = +$('days').value;
+  const count = +$('count').value;
+  if (days < 1 || count < 1) return;
+
+  $('btnGen').disabled = true;
+  try {
+    const res = await fetch('/api/admin/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days, count })
+    });
+    const data = await res.json();
+    if (!data.ok) { alert(data.msg); return; }
+
+    // 展示新生成的
+    $('newlist').style.display = 'block';
+    $('newitems').innerHTML = data.data.map(c =>
+      `<div class="item"><span>${c.code}</span><em>${c.days}天</em></div>`
+    ).join('');
+
+    loadCards();
+  } catch (e) {
+    alert('生成失败：' + e.message);
+  } finally {
+    $('btnGen').disabled = false;
+  }
+}
+
+/* ===== 删除 ===== */
+async function delCard(code) {
+  if (!confirm('确定删除 ' + code + ' ？')) return;
+  await fetch('/api/admin/cards/' + code, { method: 'DELETE' });
+  loadCards();
+}
+
+/* ===== 清空已用 ===== */
+async function clearUsed() {
+  const res = await fetch('/api/admin/cards');
+  const data = await res.json();
+  const used = data.data.filter(c => c.used);
+  if (!used.length) return alert('没有已使用的卡密');
+  if (!confirm('删除 ' + used.length + ' 个已使用的卡密？')) return;
+
+  for (const c of used) {
+    await fetch('/api/admin/cards/' + c.code, { method: 'DELETE' });
+  }
+  loadCards();
+}
+
+/* ===== 新生成区一键复制 ===== */
+$('newitems').addEventListener('click', e => {
+  if (e.target.tagName === 'SPAN') {
+    navigator.clipboard.writeText(e.target.textContent).then(() => {
+      e.target.style.color = '#5fd68a';
+      setTimeout(() => e.target.style.color = '', 800);
+    });
+  }
+});
+
+/* ===== 启动 ===== */
+initStream();
+loadCards();
+setInterval(loadCards, 5000);   // 每5秒刷一次列表
+</script>
+</body>
+</html>
